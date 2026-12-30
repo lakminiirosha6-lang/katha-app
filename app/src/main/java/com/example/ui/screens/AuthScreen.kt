@@ -27,7 +27,6 @@ import androidx.compose.material.icons.filled.AccountCircle
 import androidx.compose.material.icons.filled.ChatBubble
 import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.Lock
-import androidx.compose.material.icons.filled.PersonOutline
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -35,7 +34,6 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -75,8 +73,7 @@ import com.google.firebase.auth.auth
 fun AuthScreen(
     selectedLang: AppLang,
     onLanguageChange: (AppLang) -> Unit,
-    onAuthSuccess: () -> Unit,
-    onGuestSignIn: () -> Unit
+    onAuthSuccess: () -> Unit
 ) {
     val strings = LocalKathaStrings.current
     val context = LocalContext.current
@@ -330,32 +327,6 @@ fun AuthScreen(
                         style = MaterialTheme.typography.titleMedium
                     )
                 }
-            }
-
-            Spacer(Modifier.height(12.dp))
-
-            OutlinedButton(
-                onClick = onGuestSignIn,
-                enabled = !isLoading,
-                shape = RoundedCornerShape(18.dp),
-                border = BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.5f)),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(52.dp)
-                    .testTag("guest_sign_in_button")
-            ) {
-                Icon(
-                    imageVector = Icons.Filled.PersonOutline,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(20.dp)
-                )
-                Spacer(Modifier.width(10.dp))
-                Text(
-                    text = strings.continueAsGuest,
-                    style = MaterialTheme.typography.titleSmall,
-                    color = MaterialTheme.colorScheme.primary
-                )
             }
 
             Spacer(Modifier.height(20.dp))

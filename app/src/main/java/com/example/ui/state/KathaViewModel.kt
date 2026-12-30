@@ -46,7 +46,8 @@ enum class HomeTab {
 enum class ChatFilter {
     ALL,
     UNREAD,
-    GROUPS
+    GROUPS,
+    ARCHIVED
 }
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -598,12 +599,101 @@ class KathaViewModel(
         }
     }
 
+    fun sendVoiceMessage(chat: Chat, audioDataUri: String, durationSec: Int) {
+        val replying = _replyTarget.value
+        _replyTarget.value = null
+        viewModelScope.launch {
+            repository.sendVoiceMessage(chat, myDisplayName(), audioDataUri, durationSec, replying)
+                .onFailure { _events.tryEmit(it.localizedMessage ?: "Failed to send voice note") }
+        }
+    }
+
+    fun sendPoll(chat: Chat, question: String, options: List<String>) {
+        viewModelScope.launch {
+            repository.sendPollMessage(chat, myDisplayName(), question, options)
+                .onFailure { _events.tryEmit(it.localizedMessage ?: "Failed to send poll") }
+        }
+    }
+
+    fun votePoll(chatId: String, message: Message, optionIndex: Int) {
+        viewModelScope.launch {
+            repository.votePoll(chatId, message, optionIndex)
+                .onFailure { _events.tryEmit(it.localizedMessage ?: "Failed to vote") }
+        }
+    }
+
+    fun toggleStar(chatId: String, message: Message) {
+        viewModelScope.launch {
+            repository.toggleStarMessage(chatId, message)
+                .onFailure { _events.tryEmit(it.localizedMessage ?: "Failed to update star") }
+        }
+    }
+
+    fun forwardMessage(targetChat: Chat, original: Message, successToast: String) {
+        viewModelScope.launch {
+            repository.forwardMessage(targetChat, myDisplayName(), original)
+                .onSuccess { _events.tryEmit(successToast) }
+                .onFailure { _events.tryEmit(it.localizedMessage ?: "Failed to forward message") }
+        }
+    }
+
+    fun togglePinChat(chatId: String) {
+        val current = myProfile.value?.pinnedChatIds.orEmpty()
+        viewModelScope.launch {
+            repository.toggleUserListField("pinnedChatIds", chatId, current, maxItems = 50)
+        }
+    }
+
+    fun toggleMuteChat(chatId: String) {
+        val current = myProfile.value?.mutedChatIds.orEmpty()
+        viewModelScope.launch {
+            repository.toggleUserListField("mutedChatIds", chatId, current, maxItems = 100)
+        }
+    }
+
+    fun toggleArchiveChat(chatId: String) {
+        val current = myProfile.value?.archivedChatIds.orEmpty()
+        viewModelScope.launch {
+            repository.toggleUserListField("archivedChatIds", chatId, current, maxItems = 100)
+        }
+    }
+
+    fun toggleBlockUser(targetUid: String) {
+        val current = myProfile.value?.blockedUids.orEmpty()
+        viewModelScope.launch {
+            repository.toggleUserListField("blockedUids", targetUid, current, maxItems = 100)
+        }
+    }
+
+    fun setReadReceiptsEnabled(enabled: Boolean) {
+        viewModelScope.launch {
+            repository.setReadReceiptsEnabled(enabled)
+        }
+    }
+
+    fun renameGroup(chatId: String, newTitle: String) {
+        if (newTitle.isBlank()) return
+        viewModelScope.launch {
+            repository.renameGroupChat(chatId, newTitle)
+                .onFailure { _events.tryEmit(it.localizedMessage ?: "Could not rename group") }
+        }
+    }
+
+    fun leaveGroup(chat: Chat) {
+        viewModelScope.launch {
+            repository.leaveGroupChat(chat)
+                .onSuccess { if (_selectedChatId.value == chat.id) closeChat() }
+                .onFailure { _events.tryEmit(it.localizedMessage ?: "Could not leave group") }
+        }
+    }
+
     fun markChatRead(chat: Chat, messages: List<Message>) {
         val unread = messages.filter { !it.deleted && it.senderId != currentUserId && !it.seenBy.contains(currentUserId) }
         val needsChatRead = chat.hasUnreadFor(currentUserId)
         if (unread.isEmpty() && !needsChatRead) return
+        val sendReceipts = myProfile.value?.readReceiptsEnabled != false
         viewModelScope.launch {
-            repository.markMessagesAndChatRead(chat, unread)
+            repository.markMessagesAndChatRead(chat, unread, sendReadReceipts = sendReceipts)
         }
     }
 

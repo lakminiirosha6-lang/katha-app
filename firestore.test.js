@@ -304,3 +304,112 @@ test("App version config: only verified admin can publish updates; signed-in use
   await assertFails(alice.collection("app_config").get());
 });
 
+test("WhatsApp features: voice notes, polls, starring, pin/mute/archive/block, read receipts, and group leave", async () => {
+  const alice = testEnv.authenticatedContext(ALICE_UID).firestore();
+  const bob = testEnv.authenticatedContext(BOB_UID).firestore();
+  const now = pastDate(8000);
+
+  // User private prefs (pin/mute/archive/block/readReceiptsEnabled)
+  await assertSucceeds(
+    alice.collection("users").doc(ALICE_UID).set({
+      userId: ALICE_UID,
+      displayName: "Alice",
+      language: "si",
+      readReceiptsEnabled: true,
+      pinnedChatIds: [],
+      mutedChatIds: [],
+      archivedChatIds: [],
+      blockedUids: [],
+      createdAt: now,
+      updatedAt: now,
+    })
+  );
+  await assertSucceeds(
+    alice.collection("users").doc(ALICE_UID).update({
+      readReceiptsEnabled: false,
+      pinnedChatIds: ["grp_1"],
+      mutedChatIds: ["grp_1"],
+      archivedChatIds: [],
+      blockedUids: [BOB_UID],
+      updatedAt: pastDate(2000),
+    })
+  );
+  // Bob cannot update Alice's preferences
+  await assertFails(
+    bob.collection("users").doc(ALICE_UID).update({
+      pinnedChatIds: ["evil"],
+      updatedAt: pastDate(1000),
+    })
+  );
+
+  // Group chat with Alice (creator) and Bob
+  await assertSucceeds(
+    alice.collection("chats").doc("grp_1").set({
+      memberUids: [ALICE_UID, BOB_UID],
+      chatType: "group",
+      title: "Team",
+      createdBy: ALICE_UID,
+      memberNames: { [ALICE_UID]: "Alice", [BOB_UID]: "Bob" },
+      lastMessageText: "",
+      lastMessageSenderId: "",
+      createdAt: now,
+      updatedAt: now,
+    })
+  );
+
+  // Voice note message
+  await assertSucceeds(
+    alice.collection("chats").doc("grp_1").collection("messages").doc("voice_1").set({
+      chatId: "grp_1",
+      senderId: ALICE_UID,
+      senderName: "Alice",
+      text: "",
+      audioData: "data:audio/mp4;base64,AAAAIGZ0eXBpc29t",
+      audioDurationSec: 5,
+      messageType: "audio",
+      memberUids: [ALICE_UID, BOB_UID],
+      seenBy: [ALICE_UID],
+      deleted: false,
+      edited: false,
+      createdAt: pastDate(3000),
+      updatedAt: pastDate(3000),
+    })
+  );
+
+  // Poll message & Bob voting & starring
+  await assertSucceeds(
+    alice.collection("chats").doc("grp_1").collection("messages").doc("poll_1").set({
+      chatId: "grp_1",
+      senderId: ALICE_UID,
+      senderName: "Alice",
+      text: "Lunch?",
+      pollQuestion: "Lunch?",
+      pollOptions: ["Rice", "Kottu"],
+      pollVotes: {},
+      messageType: "poll",
+      memberUids: [ALICE_UID, BOB_UID],
+      seenBy: [ALICE_UID],
+      deleted: false,
+      edited: false,
+      createdAt: pastDate(2500),
+      updatedAt: pastDate(2500),
+    })
+  );
+  await assertSucceeds(
+    bob.collection("chats").doc("grp_1").collection("messages").doc("poll_1").update({
+      pollVotes: { [BOB_UID]: 1 },
+      starredBy: [BOB_UID],
+      updatedAt: pastDate(1500),
+    })
+  );
+
+  // Bob (non-creator) can leave the group cleanly
+  await assertSucceeds(
+    bob.collection("chats").doc("grp_1").update({
+      memberUids: [ALICE_UID],
+      updatedAt: pastDate(1000),
+    })
+  );
+});
+
+

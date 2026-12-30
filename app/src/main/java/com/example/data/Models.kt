@@ -19,6 +19,11 @@ data class UserPrivateProfile(
     val about: String = "",
     val language: String = "si",
     val onboardingCompleted: Boolean = false,
+    val readReceiptsEnabled: Boolean = true,
+    val pinnedChatIds: List<String> = emptyList(),
+    val mutedChatIds: List<String> = emptyList(),
+    val archivedChatIds: List<String> = emptyList(),
+    val blockedUids: List<String> = emptyList(),
     @ServerTimestamp val createdAt: Timestamp? = null,
     @ServerTimestamp val updatedAt: Timestamp? = null
 )
@@ -125,6 +130,13 @@ data class Message(
     val senderName: String = "",
     val text: String = "",
     val imageData: String = "",
+    val audioData: String = "",
+    val audioDurationSec: Int = 0,
+    val pollQuestion: String = "",
+    val pollOptions: List<String> = emptyList(),
+    val pollVotes: Map<String, Int> = emptyMap(),
+    val starredBy: List<String> = emptyList(),
+    val forwarded: Boolean = false,
     val messageType: String = "text",
     val memberUids: List<String> = emptyList(),
     val replyToMessageId: String = "",
@@ -141,6 +153,9 @@ data class Message(
         seenBy.any { it != currentUid }
 
     fun hasImage(): Boolean = imageData.isNotBlank() && !deleted
+    fun hasAudio(): Boolean = audioData.isNotBlank() && !deleted
+    fun isPoll(): Boolean = messageType == "poll" && pollQuestion.isNotBlank() && !deleted
+    fun isStarredBy(uid: String): Boolean = starredBy.contains(uid)
 }
 
 @Keep

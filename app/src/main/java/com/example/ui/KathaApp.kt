@@ -105,8 +105,7 @@ fun KathaApp() {
         }
     }
     var currentUser by remember { mutableStateOf(firebaseAuth?.currentUser) }
-    var guestLang by remember { mutableStateOf(AppLang.SI) }
-    var isGuestMode by remember { mutableStateOf(false) }
+    var selectedLang by remember { mutableStateOf(AppLang.SI) }
 
     DisposableEffect(firebaseAuth) {
         if (firebaseAuth == null) return@DisposableEffect onDispose {}
@@ -115,7 +114,6 @@ fun KathaApp() {
             if (u != null && AccountLimitManager.isAccountAllowed(context, u.uid)) {
                 AccountLimitManager.tryRegisterAccount(context, u.uid)
                 currentUser = u
-                isGuestMode = false
             } else if (u == null) {
                 currentUser = null
             }
@@ -134,27 +132,16 @@ fun KathaApp() {
                 )
             }
         }
-        isGuestMode -> {
-            GuestKathaShell(
-                initialLang = guestLang,
-                onExitGuest = { updatedLang ->
-                    guestLang = updatedLang
-                    isGuestMode = false
-                }
-            )
-        }
         else -> {
-            val strings = stringsFor(guestLang)
-            KathaTheme(isSinhala = guestLang == AppLang.SI) {
+            val strings = stringsFor(selectedLang)
+            KathaTheme(isSinhala = selectedLang == AppLang.SI) {
                 CompositionLocalProvider(LocalKathaStrings provides strings) {
                     AuthScreen(
-                        selectedLang = guestLang,
-                        onLanguageChange = { guestLang = it },
+                        selectedLang = selectedLang,
+                        onLanguageChange = { selectedLang = it },
                         onAuthSuccess = {
-                            isGuestMode = false
                             currentUser = firebaseAuth?.currentUser
-                        },
-                        onGuestSignIn = { isGuestMode = true }
+                        }
                     )
                 }
             }
@@ -367,8 +354,14 @@ private fun AuthenticatedKathaShell(
 
                                 Box(modifier = Modifier.weight(1f).fillMaxHeight()) {
                                     if (activeChat != null) {
+                                        val peerUid = activeChat.otherMemberUid(uid)
+                                        val pinnedIds = myProfile?.pinnedChatIds.orEmpty()
+                                        val mutedIds = myProfile?.mutedChatIds.orEmpty()
+                                        val archivedIds = myProfile?.archivedChatIds.orEmpty()
+                                        val blockedIds = myProfile?.blockedUids.orEmpty()
                                         ChatRoomScreen(
                                             chat = activeChat,
+                                            allChats = allChats,
                                             currentUserId = uid,
                                             directoryUsers = directoryUsers,
                                             messagesState = activeMessagesState,
@@ -378,11 +371,26 @@ private fun AuthenticatedKathaShell(
                                             editingMessage = editingMessage,
                                             isSending = isSending,
                                             showBackButton = false,
+                                            isPinned = pinnedIds.contains(activeChat.id),
+                                            isMuted = mutedIds.contains(activeChat.id),
+                                            isArchived = archivedIds.contains(activeChat.id),
+                                            isPeerBlocked = peerUid != null && blockedIds.contains(peerUid),
                                             onBack = viewModel::closeChat,
                                             onComposerChange = viewModel::onComposerTextChanged,
                                             onPickImageData = viewModel::setPendingImageData,
                                             onClearPendingImage = viewModel::clearPendingImageData,
                                             onSend = { viewModel.sendCurrentMessage(activeChat, strings.messageTooLong) },
+                                            onSendVoice = { uri, dur -> viewModel.sendVoiceMessage(activeChat, uri, dur) },
+                                            onSendPoll = { q, opts -> viewModel.sendPoll(activeChat, q, opts) },
+                                            onVotePoll = { msg, idx -> viewModel.votePoll(activeChat.id, msg, idx) },
+                                            onToggleStar = { msg -> viewModel.toggleStar(activeChat.id, msg) },
+                                            onForwardMessage = { target, msg -> viewModel.forwardMessage(target, msg, strings.forwardedToast) },
+                                            onTogglePin = { viewModel.togglePinChat(activeChat.id) },
+                                            onToggleMute = { viewModel.toggleMuteChat(activeChat.id) },
+                                            onToggleArchive = { viewModel.toggleArchiveChat(activeChat.id) },
+                                            onToggleBlockPeer = viewModel::toggleBlockUser,
+                                            onRenameGroup = { newTitle -> viewModel.renameGroup(activeChat.id, newTitle) },
+                                            onLeaveGroup = { viewModel.leaveGroup(activeChat) },
                                             onReply = viewModel::startReply,
                                             onClearReply = viewModel::clearReply,
                                             onStartEdit = viewModel::startEdit,
@@ -412,8 +420,14 @@ private fun AuthenticatedKathaShell(
                             }
                         } else {
                             if (activeChat != null) {
+                                val peerUid = activeChat.otherMemberUid(uid)
+                                val pinnedIds = myProfile?.pinnedChatIds.orEmpty()
+                                val mutedIds = myProfile?.mutedChatIds.orEmpty()
+                                val archivedIds = myProfile?.archivedChatIds.orEmpty()
+                                val blockedIds = myProfile?.blockedUids.orEmpty()
                                 ChatRoomScreen(
                                     chat = activeChat,
+                                    allChats = allChats,
                                     currentUserId = uid,
                                     directoryUsers = directoryUsers,
                                     messagesState = activeMessagesState,
@@ -423,11 +437,26 @@ private fun AuthenticatedKathaShell(
                                     editingMessage = editingMessage,
                                     isSending = isSending,
                                     showBackButton = true,
+                                    isPinned = pinnedIds.contains(activeChat.id),
+                                    isMuted = mutedIds.contains(activeChat.id),
+                                    isArchived = archivedIds.contains(activeChat.id),
+                                    isPeerBlocked = peerUid != null && blockedIds.contains(peerUid),
                                     onBack = viewModel::closeChat,
                                     onComposerChange = viewModel::onComposerTextChanged,
                                     onPickImageData = viewModel::setPendingImageData,
                                     onClearPendingImage = viewModel::clearPendingImageData,
                                     onSend = { viewModel.sendCurrentMessage(activeChat, strings.messageTooLong) },
+                                    onSendVoice = { uri, dur -> viewModel.sendVoiceMessage(activeChat, uri, dur) },
+                                    onSendPoll = { q, opts -> viewModel.sendPoll(activeChat, q, opts) },
+                                    onVotePoll = { msg, idx -> viewModel.votePoll(activeChat.id, msg, idx) },
+                                    onToggleStar = { msg -> viewModel.toggleStar(activeChat.id, msg) },
+                                    onForwardMessage = { target, msg -> viewModel.forwardMessage(target, msg, strings.forwardedToast) },
+                                    onTogglePin = { viewModel.togglePinChat(activeChat.id) },
+                                    onToggleMute = { viewModel.toggleMuteChat(activeChat.id) },
+                                    onToggleArchive = { viewModel.toggleArchiveChat(activeChat.id) },
+                                    onToggleBlockPeer = viewModel::toggleBlockUser,
+                                    onRenameGroup = { newTitle -> viewModel.renameGroup(activeChat.id, newTitle) },
+                                    onLeaveGroup = { viewModel.leaveGroup(activeChat) },
                                     onReply = viewModel::startReply,
                                     onClearReply = viewModel::clearReply,
                                     onStartEdit = viewModel::startEdit,
@@ -651,6 +680,12 @@ private fun HomeTabBody(
             onStartNewChat = viewModel::openContactsSheet,
             onOpenSavedMessages = { viewModel.openSavedMessages(strings.savedMessagesTitle) },
             pendingInvitesCount = pendingInvitesCount,
+            pinnedChatIds = myProfile?.pinnedChatIds.orEmpty(),
+            mutedChatIds = myProfile?.mutedChatIds.orEmpty(),
+            archivedChatIds = myProfile?.archivedChatIds.orEmpty(),
+            onTogglePin = viewModel::togglePinChat,
+            onToggleMute = viewModel::toggleMuteChat,
+            onToggleArchive = viewModel::toggleArchiveChat,
             modifier = modifier
         )
         HomeTab.UPDATES -> StatusTab(
@@ -678,6 +713,7 @@ private fun HomeTabBody(
             },
             onLanguageChange = viewModel::setLanguage,
             onDarkModeChange = viewModel::toggleDarkMode,
+            onReadReceiptsChange = viewModel::setReadReceiptsEnabled,
             onSignOutClick = onSignOut,
             modifier = modifier
         )

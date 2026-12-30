@@ -70,6 +70,10 @@ service cloud.firestore {
       return !(field in data) || (data[field] is map && data[field].size() <= maxEntries);
     }
 
+    function isValidOptionalList(data, field, maxLen) {
+      return !(field in data) || (data[field] is list && data[field].size() <= maxLen);
+    }
+
     function isValidTimestampBound(ts) {
       return ts is timestamp && ts <= request.time;
     }
@@ -104,6 +108,11 @@ service cloud.firestore {
              isValidOptionalString(data, 'photoUrl', 500) &&
              isValidOptionalString(data, 'about', 200) &&
              isValidOptionalBool(data, 'onboardingCompleted') &&
+             isValidOptionalBool(data, 'readReceiptsEnabled') &&
+             isValidOptionalList(data, 'pinnedChatIds', 50) &&
+             isValidOptionalList(data, 'mutedChatIds', 100) &&
+             isValidOptionalList(data, 'archivedChatIds', 100) &&
+             isValidOptionalList(data, 'blockedUids', 100) &&
              isValidTimestampBound(data.createdAt) &&
              isValidTimestampBound(data.updatedAt);
     }
@@ -179,8 +188,15 @@ service cloud.firestore {
              data.text is string &&
              data.text.size() <= 2000 &&
              isValidOptionalString(data, 'imageData', 400000) &&
-             (!('messageType' in data) || data.messageType in ['text', 'image']) &&
-             (data.text.size() >= 1 || data.deleted == true || ('imageData' in data && data.imageData.size() >= 1)) &&
+             isValidOptionalString(data, 'audioData', 400000) &&
+             (!('audioDurationSec' in data) || (data.audioDurationSec is int && data.audioDurationSec >= 0 && data.audioDurationSec <= 120)) &&
+             isValidOptionalString(data, 'pollQuestion', 200) &&
+             isValidOptionalList(data, 'pollOptions', 6) &&
+             isValidOptionalMap(data, 'pollVotes', 50) &&
+             isValidOptionalList(data, 'starredBy', 50) &&
+             isValidOptionalBool(data, 'forwarded') &&
+             (!('messageType' in data) || data.messageType in ['text', 'image', 'audio', 'poll']) &&
+             (data.text.size() >= 1 || data.deleted == true || ('imageData' in data && data.imageData.size() >= 1) || ('audioData' in data && data.audioData.size() >= 1) || ('pollQuestion' in data && data.pollQuestion.size() >= 1)) &&
              isValidMemberList(data.memberUids, 1, 20) &&
              isValidOptionalString(data, 'replyToMessageId', 128) &&
              isValidOptionalString(data, 'replyToText', 160) &&
@@ -262,14 +278,14 @@ service cloud.firestore {
                        isValidUserPrivateProfile(incoming()) &&
                        incoming().userId == request.auth.uid &&
                        incoming().keys().hasAll(['userId', 'displayName', 'language', 'createdAt', 'updatedAt']) &&
-                       incoming().keys().hasOnly(['userId', 'email', 'displayName', 'username', 'phoneNumber', 'photoUrl', 'about', 'language', 'onboardingCompleted', 'createdAt', 'updatedAt']);
+                       incoming().keys().hasOnly(['userId', 'email', 'displayName', 'username', 'phoneNumber', 'photoUrl', 'about', 'language', 'onboardingCompleted', 'readReceiptsEnabled', 'pinnedChatIds', 'mutedChatIds', 'archivedChatIds', 'blockedUids', 'createdAt', 'updatedAt']);
 
       allow update: if isOwner(userId) &&
                        isValidId(userId) &&
                        isValidUserPrivateProfile(incoming()) &&
                        incoming().userId == existing().userId &&
                        incoming().createdAt == existing().createdAt &&
-                       incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'username', 'phoneNumber', 'photoUrl', 'about', 'language', 'onboardingCompleted', 'email', 'updatedAt']);
+                       incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'username', 'phoneNumber', 'photoUrl', 'about', 'language', 'onboardingCompleted', 'email', 'readReceiptsEnabled', 'pinnedChatIds', 'mutedChatIds', 'archivedChatIds', 'blockedUids', 'updatedAt']);
 
       allow delete: if (isOwner(userId) && isValidId(userId)) || isAdmin();
     }
@@ -408,7 +424,11 @@ service cloud.firestore {
                           incoming().diff(existing()).affectedKeys().hasOnly(['lastReadBy', 'typingBy', 'updatedAt'])) ||
                          (existing().chatType == 'group' &&
                           request.auth.uid == existing().createdBy &&
-                          incoming().diff(existing()).affectedKeys().hasOnly(['title', 'memberUids', 'memberNames', 'memberPhotos', 'updatedAt']))
+                          incoming().diff(existing()).affectedKeys().hasOnly(['title', 'memberUids', 'memberNames', 'memberPhotos', 'updatedAt'])) ||
+                         (existing().chatType == 'group' &&
+                          !(request.auth.uid in incoming().memberUids) &&
+                          incoming().memberUids.size() == existing().memberUids.size() - 1 &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['memberUids', 'updatedAt']))
                        );
 
       allow delete: if isAdmin() || (
@@ -434,7 +454,7 @@ service cloud.firestore {
                          incoming().deleted == false &&
                          incoming().edited == false &&
                          incoming().keys().hasAll(['chatId', 'senderId', 'senderName', 'text', 'memberUids', 'seenBy', 'deleted', 'edited', 'createdAt', 'updatedAt']) &&
-                         incoming().keys().hasOnly(['chatId', 'senderId', 'senderName', 'text', 'imageData', 'messageType', 'memberUids', 'replyToMessageId', 'replyToText', 'replyToSender', 'reactions', 'seenBy', 'deleted', 'edited', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['chatId', 'senderId', 'senderName', 'text', 'imageData', 'audioData', 'audioDurationSec', 'pollQuestion', 'pollOptions', 'pollVotes', 'starredBy', 'forwarded', 'messageType', 'memberUids', 'replyToMessageId', 'replyToText', 'replyToSender', 'reactions', 'seenBy', 'deleted', 'edited', 'createdAt', 'updatedAt']) &&
                          exists(/databases/$(database)/documents/chats/$(chatId)) &&
                          (request.auth.uid in get(/databases/$(database)/documents/chats/$(chatId)).data.memberUids) &&
                          incoming().memberUids == get(/databases/$(database)/documents/chats/$(chatId)).data.memberUids;
@@ -450,9 +470,9 @@ service cloud.firestore {
                          incoming().createdAt == existing().createdAt &&
                          (
                            (request.auth.uid == existing().senderId &&
-                            incoming().diff(existing()).affectedKeys().hasOnly(['text', 'imageData', 'edited', 'deleted', 'updatedAt'])) ||
+                            incoming().diff(existing()).affectedKeys().hasOnly(['text', 'imageData', 'audioData', 'audioDurationSec', 'edited', 'deleted', 'updatedAt'])) ||
                            ((request.auth.uid in existing().memberUids) &&
-                            incoming().diff(existing()).affectedKeys().hasOnly(['reactions', 'seenBy', 'updatedAt']))
+                            incoming().diff(existing()).affectedKeys().hasOnly(['reactions', 'seenBy', 'pollVotes', 'starredBy', 'updatedAt']))
                          );
 
         allow delete: if isAdmin() || (

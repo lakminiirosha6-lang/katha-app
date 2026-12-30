@@ -61,6 +61,7 @@ fun SettingsTab(
     onSaveProfile: (name: String, about: String, lang: AppLang) -> Unit,
     onLanguageChange: (AppLang) -> Unit,
     onDarkModeChange: (Boolean) -> Unit,
+    onReadReceiptsChange: (Boolean) -> Unit = {},
     onSignOutClick: () -> Unit,
     signOutLabelOverride: String? = null,
     modifier: Modifier = Modifier
@@ -230,6 +231,32 @@ fun SettingsTab(
                         checked = isDarkMode,
                         onCheckedChange = onDarkModeChange,
                         modifier = Modifier.testTag("dark_mode_switch")
+                    )
+                }
+
+                Spacer(Modifier.height(14.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.Lock,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary
+                    )
+                    Spacer(Modifier.width(12.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(text = strings.readReceiptsLabel, style = MaterialTheme.typography.titleMedium)
+                        Text(
+                            text = strings.readReceiptsSubtitle,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Switch(
+                        checked = profile?.readReceiptsEnabled != false,
+                        onCheckedChange = onReadReceiptsChange,
+                        modifier = Modifier.testTag("read_receipts_switch")
                     )
                 }
             }

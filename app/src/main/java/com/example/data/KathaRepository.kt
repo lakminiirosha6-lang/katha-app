@@ -302,6 +302,44 @@ class KathaRepository(
         }
     }
 
+    suspend fun setReadReceiptsEnabled(enabled: Boolean): Result<Unit> {
+        val uid = auth.currentUser?.uid ?: "unauthenticated"
+        return try {
+            val activeUid = requireUserId()
+            db.collection("users").document(activeUid).update(
+                mapOf("readReceiptsEnabled" to enabled, "updatedAt" to FieldValue.serverTimestamp())
+            ).await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, "users/$uid")
+            Result.failure(e)
+        }
+    }
+
+    suspend fun toggleUserListField(field: String, targetId: String, currentList: List<String>, maxItems: Int = 100): Result<Unit> {
+        val uid = auth.currentUser?.uid ?: "unauthenticated"
+        return try {
+            val activeUid = requireUserId()
+            require(field in setOf("pinnedChatIds", "mutedChatIds", "archivedChatIds", "blockedUids"))
+            val updated = if (currentList.contains(targetId)) {
+                currentList - targetId
+            } else {
+                (currentList + targetId).distinct().take(maxItems)
+            }
+            db.collection("users").document(activeUid).update(
+                mapOf(field to updated, "updatedAt" to FieldValue.serverTimestamp())
+            ).await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, "users/$uid")
+            Result.failure(e)
+        }
+    }
+
     // --- Invites & Phone Contact Lookup ---
 
     fun observeInvites(currentUid: String): Flow<List<ChatInvite>> = flow {
@@ -600,6 +638,39 @@ class KathaRepository(
         }
     }
 
+    suspend fun renameGroupChat(chatId: String, newTitle: String): Result<Unit> {
+        return try {
+            requireUserId()
+            val clean = newTitle.trim().take(60)
+            require(clean.isNotEmpty())
+            db.collection("chats").document(chatId).update(
+                mapOf("title" to clean, "updatedAt" to FieldValue.serverTimestamp())
+            ).await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, "chats/$chatId")
+            Result.failure(e)
+        }
+    }
+
+    suspend fun leaveGroupChat(chat: Chat): Result<Unit> {
+        return try {
+            val activeUid = requireUserId()
+            val remaining = chat.memberUids.filter { it != activeUid }
+            db.collection("chats").document(chat.id).update(
+                mapOf("memberUids" to remaining, "updatedAt" to FieldValue.serverTimestamp())
+            ).await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, "chats/${chat.id}")
+            Result.failure(e)
+        }
+    }
+
     // --- Messages (Text & Photo) ---
 
     fun observeMessages(chatId: String, currentUid: String): Flow<List<Message>> = flow {
@@ -747,7 +818,213 @@ class KathaRepository(
         }
     }
 
-    suspend fun markMessagesAndChatRead(chat: Chat, unreadMessages: List<Message>): Result<Unit> {
+    suspend fun sendVoiceMessage(
+        chat: Chat,
+        senderName: String,
+        audioDataUri: String,
+        durationSec: Int,
+        replyTo: Message? = null
+    ): Result<Unit> {
+        return try {
+            val activeUid = requireUserId()
+            require(audioDataUri.isNotBlank() && audioDataUri.length <= 400_000)
+            val msgRef = db.collection("chats").document(chat.id).collection("messages").document()
+            val payload = buildMap<String, Any> {
+                put("chatId", chat.id)
+                put("senderId", activeUid)
+                put("senderName", senderName.ifBlank { "User" }.take(80))
+                put("text", "")
+                put("audioData", audioDataUri)
+                put("audioDurationSec", durationSec.coerceIn(1, 120))
+                put("messageType", "audio")
+                put("memberUids", chat.memberUids)
+                if (replyTo != null && replyTo.id.isNotBlank()) {
+                    put("replyToMessageId", replyTo.id.take(128))
+                    put("replyToText", replyTo.text.ifBlank { if (replyTo.hasAudio()) "Voice" else "Photo" }.take(160))
+                    put("replyToSender", replyTo.senderName.ifBlank { "User" }.take(80))
+                }
+                put("seenBy", listOf(activeUid))
+                put("deleted", false)
+                put("edited", false)
+                put("createdAt", FieldValue.serverTimestamp())
+                put("updatedAt", FieldValue.serverTimestamp())
+            }
+            msgRef.set(payload).await()
+            db.collection("chats").document(chat.id).update(
+                mapOf(
+                    "lastMessageText" to "🎤 Voice (${durationSec}s)",
+                    "lastMessageSenderId" to activeUid,
+                    "lastMessageAt" to FieldValue.serverTimestamp(),
+                    "lastReadBy.$activeUid" to FieldValue.serverTimestamp(),
+                    "typingBy.$activeUid" to false,
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            ).await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.CREATE, "chats/${chat.id}/messages")
+            Result.failure(e)
+        }
+    }
+
+    suspend fun sendPollMessage(
+        chat: Chat,
+        senderName: String,
+        question: String,
+        options: List<String>
+    ): Result<Unit> {
+        return try {
+            val activeUid = requireUserId()
+            val cleanQ = question.trim().take(200)
+            val cleanOpts = options.map { it.trim().take(80) }.filter { it.isNotEmpty() }.distinct().take(6)
+            require(cleanQ.isNotEmpty() && cleanOpts.size >= 2)
+            val msgRef = db.collection("chats").document(chat.id).collection("messages").document()
+            val payload = mapOf<String, Any>(
+                "chatId" to chat.id,
+                "senderId" to activeUid,
+                "senderName" to senderName.ifBlank { "User" }.take(80),
+                "text" to cleanQ,
+                "pollQuestion" to cleanQ,
+                "pollOptions" to cleanOpts,
+                "pollVotes" to emptyMap<String, Int>(),
+                "messageType" to "poll",
+                "memberUids" to chat.memberUids,
+                "seenBy" to listOf(activeUid),
+                "deleted" to false,
+                "edited" to false,
+                "createdAt" to FieldValue.serverTimestamp(),
+                "updatedAt" to FieldValue.serverTimestamp()
+            )
+            msgRef.set(payload).await()
+            db.collection("chats").document(chat.id).update(
+                mapOf(
+                    "lastMessageText" to "📊 $cleanQ".take(200),
+                    "lastMessageSenderId" to activeUid,
+                    "lastMessageAt" to FieldValue.serverTimestamp(),
+                    "lastReadBy.$activeUid" to FieldValue.serverTimestamp(),
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            ).await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.CREATE, "chats/${chat.id}/messages")
+            Result.failure(e)
+        }
+    }
+
+    suspend fun votePoll(chatId: String, message: Message, optionIndex: Int): Result<Unit> {
+        return try {
+            val activeUid = requireUserId()
+            val updated = message.pollVotes.toMutableMap()
+            if (updated[activeUid] == optionIndex) updated.remove(activeUid) else updated[activeUid] = optionIndex
+            db.collection("chats").document(chatId)
+                .collection("messages").document(message.id)
+                .update(
+                    mapOf(
+                        "pollVotes" to updated,
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
+                ).await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, "chats/$chatId/messages/${message.id}")
+            Result.failure(e)
+        }
+    }
+
+    suspend fun toggleStarMessage(chatId: String, message: Message): Result<Unit> {
+        return try {
+            val activeUid = requireUserId()
+            val updated = if (message.starredBy.contains(activeUid)) {
+                message.starredBy - activeUid
+            } else {
+                (message.starredBy + activeUid).distinct().take(50)
+            }
+            db.collection("chats").document(chatId)
+                .collection("messages").document(message.id)
+                .update(
+                    mapOf(
+                        "starredBy" to updated,
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
+                ).await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, "chats/$chatId/messages/${message.id}")
+            Result.failure(e)
+        }
+    }
+
+    suspend fun forwardMessage(
+        targetChat: Chat,
+        senderName: String,
+        original: Message
+    ): Result<Unit> {
+        return try {
+            val activeUid = requireUserId()
+            val msgRef = db.collection("chats").document(targetChat.id).collection("messages").document()
+            val payload = buildMap<String, Any> {
+                put("chatId", targetChat.id)
+                put("senderId", activeUid)
+                put("senderName", senderName.ifBlank { "User" }.take(80))
+                put("text", original.text.take(2000))
+                if (original.imageData.isNotBlank()) put("imageData", original.imageData)
+                if (original.audioData.isNotBlank()) {
+                    put("audioData", original.audioData)
+                    put("audioDurationSec", original.audioDurationSec)
+                }
+                if (original.isPoll()) {
+                    put("pollQuestion", original.pollQuestion)
+                    put("pollOptions", original.pollOptions)
+                    put("pollVotes", emptyMap<String, Int>())
+                }
+                put("messageType", original.messageType.ifBlank { "text" })
+                put("forwarded", true)
+                put("memberUids", targetChat.memberUids)
+                put("seenBy", listOf(activeUid))
+                put("deleted", false)
+                put("edited", false)
+                put("createdAt", FieldValue.serverTimestamp())
+                put("updatedAt", FieldValue.serverTimestamp())
+            }
+            msgRef.set(payload).await()
+            val preview = when {
+                original.isPoll() -> "📊 ${original.pollQuestion}"
+                original.hasAudio() -> "🎤 Voice (${original.audioDurationSec}s)"
+                original.hasImage() && original.text.isBlank() -> "📷 Photo"
+                else -> original.text
+            }.take(200)
+            db.collection("chats").document(targetChat.id).update(
+                mapOf(
+                    "lastMessageText" to preview,
+                    "lastMessageSenderId" to activeUid,
+                    "lastMessageAt" to FieldValue.serverTimestamp(),
+                    "lastReadBy.$activeUid" to FieldValue.serverTimestamp(),
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            ).await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.CREATE, "chats/${targetChat.id}/messages")
+            Result.failure(e)
+        }
+    }
+
+    suspend fun markMessagesAndChatRead(
+        chat: Chat,
+        unreadMessages: List<Message>,
+        sendReadReceipts: Boolean = true
+    ): Result<Unit> {
         return try {
             val activeUid = requireUserId()
             db.collection("chats").document(chat.id).update(
@@ -756,16 +1033,18 @@ class KathaRepository(
                     "updatedAt" to FieldValue.serverTimestamp()
                 )
             ).await()
-            unreadMessages.take(15).forEach { msg ->
-                if (!msg.seenBy.contains(activeUid) && msg.id.isNotBlank()) {
-                    db.collection("chats").document(chat.id)
-                        .collection("messages").document(msg.id)
-                        .update(
-                            mapOf(
-                                "seenBy" to (msg.seenBy + activeUid).distinct().take(20),
-                                "updatedAt" to FieldValue.serverTimestamp()
-                            )
-                        ).await()
+            if (sendReadReceipts) {
+                unreadMessages.take(15).forEach { msg ->
+                    if (!msg.seenBy.contains(activeUid) && msg.id.isNotBlank()) {
+                        db.collection("chats").document(chat.id)
+                            .collection("messages").document(msg.id)
+                            .update(
+                                mapOf(
+                                    "seenBy" to (msg.seenBy + activeUid).distinct().take(20),
+                                    "updatedAt" to FieldValue.serverTimestamp()
+                                )
+                            ).await()
+                    }
                 }
             }
             Result.success(Unit)
