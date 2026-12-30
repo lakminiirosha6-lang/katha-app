@@ -1,0 +1,20 @@
+<resources>
+    <string name="app_name">Katha</string>
+    <string name="cd_app_logo">Katha app illustration</string>
+    <string name="cd_empty_chats">No conversations yet</string>
+    <string name="cd_chat_wallpaper">Chat background pattern</string>
+    <string name="cd_back">Back</string>
+    <string name="cd_send">Send message</string>
+    <string name="cd_search">Search</string>
+    <string name="cd_new_chat">New chat</string>
+    <string name="cd_new_status">New status</string>
+    <string name="cd_close">Close</string>
+    <string name="cd_more_options">More options</string>
+    <string name="cd_avatar">User avatar</string>
+    <string name="cd_emoji_toggle">Insert emoji</string>
+    <string name="cd_delete">Delete</string>
+    <string name="cd_edit">Edit</string>
+    <string name="cd_reply">Reply</string>
+    <string name="cd_clear_reply">Cancel reply</string>
+    <string name="cd_read_receipt">Read status</string>
+</resources>

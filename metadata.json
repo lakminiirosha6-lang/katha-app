@@ -1,0 +1,6 @@
+{
+  "name": "Katha",
+  "description": "Real-time WhatsApp-style messaging app with Google Sign-In, instant 1-on-1 chats, group chats, message reactions, read receipts, and status updates.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

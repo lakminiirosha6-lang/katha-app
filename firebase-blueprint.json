@@ -1,0 +1,243 @@
+{
+  "entities": {
+    "UserPrivateProfile": {
+      "title": "UserPrivateProfile",
+      "description": "Private owner-only (and admin-readable) user profile containing PII such as email, phoneNumber, and username.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Firebase Auth UID of the owner." },
+        "email": { "type": "string", "format": "email", "description": "Owner email address." },
+        "displayName": { "type": "string", "description": "User display name." },
+        "username": { "type": "string", "description": "Unique lowercase handle (3-24 chars)." },
+        "phoneNumber": { "type": "string", "description": "User phone number (private PII)." },
+        "photoUrl": { "type": "string", "description": "Profile avatar URL." },
+        "about": { "type": "string", "description": "Short bio or status line." },
+        "language": { "type": "string", "enum": ["si", "en"], "description": "Preferred UI language code." },
+        "onboardingCompleted": { "type": "boolean", "description": "True once mandatory username and phone number are provided." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp set via FieldValue.serverTimestamp()." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp set via FieldValue.serverTimestamp()." }
+      },
+      "required": ["userId", "displayName", "language", "createdAt", "updatedAt"]
+    },
+    "DirectoryUser": {
+      "title": "DirectoryUser",
+      "description": "Non-PII public profile visible to signed-in users for username search and invites.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "displayName": { "type": "string" },
+        "username": { "type": "string" },
+        "photoUrl": { "type": "string" },
+        "about": { "type": "string" },
+        "online": { "type": "boolean" },
+        "banned": { "type": "boolean" },
+        "lastSeen": { "type": "string", "format": "date-time" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "displayName", "online", "createdAt", "updatedAt"]
+    },
+    "UsernameReservation": {
+      "title": "UsernameReservation",
+      "description": "Unique username reservation mapping lowercase username to owner UID.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "username": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "username", "createdAt"]
+    },
+    "PhoneIndex": {
+      "title": "PhoneIndex",
+      "description": "SHA-256 hashed phone lookup entry (no raw phone number exposed).",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "displayName": { "type": "string" },
+        "username": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "displayName", "createdAt"]
+    },
+    "ChatInvite": {
+      "title": "ChatInvite",
+      "description": "Chat invitation required before two users can open a 1-on-1 direct chat.",
+      "type": "object",
+      "properties": {
+        "fromUid": { "type": "string" },
+        "fromName": { "type": "string" },
+        "fromUsername": { "type": "string" },
+        "fromPhotoUrl": { "type": "string" },
+        "toUid": { "type": "string" },
+        "toName": { "type": "string" },
+        "toUsername": { "type": "string" },
+        "toPhotoUrl": { "type": "string" },
+        "memberUids": { "type": "array" },
+        "source": { "type": "string", "enum": ["username", "phone"] },
+        "status": { "type": "string", "enum": ["pending", "accepted", "declined"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["fromUid", "fromName", "toUid", "toName", "memberUids", "source", "status", "createdAt", "updatedAt"]
+    },
+    "Chat": {
+      "title": "Chat",
+      "description": "Conversation room supporting self notes, invite-gated 1-on-1 direct chats, and group chats.",
+      "type": "object",
+      "properties": {
+        "memberUids": { "type": "array" },
+        "chatType": { "type": "string", "enum": ["self", "direct", "group"] },
+        "title": { "type": "string" },
+        "inviteId": { "type": "string" },
+        "createdBy": { "type": "string" },
+        "memberNames": { "type": "object" },
+        "memberPhotos": { "type": "object" },
+        "lastMessageText": { "type": "string" },
+        "lastMessageSenderId": { "type": "string" },
+        "lastMessageAt": { "type": "string", "format": "date-time" },
+        "lastReadBy": { "type": "object" },
+        "typingBy": { "type": "object" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["memberUids", "chatType", "createdBy", "lastMessageText", "lastMessageSenderId", "createdAt", "updatedAt"]
+    },
+    "Message": {
+      "title": "Message",
+      "description": "Single text or compressed photo message inside a chat.",
+      "type": "object",
+      "properties": {
+        "chatId": { "type": "string" },
+        "senderId": { "type": "string" },
+        "senderName": { "type": "string" },
+        "text": { "type": "string" },
+        "imageData": { "type": "string" },
+        "messageType": { "type": "string", "enum": ["text", "image"] },
+        "memberUids": { "type": "array" },
+        "replyToMessageId": { "type": "string" },
+        "replyToText": { "type": "string" },
+        "replyToSender": { "type": "string" },
+        "reactions": { "type": "object" },
+        "seenBy": { "type": "array" },
+        "deleted": { "type": "boolean" },
+        "edited": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["chatId", "senderId", "senderName", "text", "memberUids", "seenBy", "deleted", "edited", "createdAt", "updatedAt"]
+    },
+    "StatusUpdate": {
+      "title": "StatusUpdate",
+      "description": "Short 24-hour text status update visible to signed-in contacts.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "authorName": { "type": "string" },
+        "authorPhotoUrl": { "type": "string" },
+        "text": { "type": "string" },
+        "backgroundColorHex": { "type": "string" },
+        "viewedBy": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "expiresAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "authorName", "text", "backgroundColorHex", "viewedBy", "createdAt", "expiresAt"]
+    },
+    "BannedUser": {
+      "title": "BannedUser",
+      "description": "Admin-managed ban record preventing banned users from creating chats, invites, or messages.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "username": { "type": "string" },
+        "reason": { "type": "string" },
+        "bannedBy": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "username", "reason", "bannedBy", "createdAt"]
+    },
+    "UserReport": {
+      "title": "UserReport",
+      "description": "Moderation report containing reported user metadata and snapshot of chat messages for admin review.",
+      "type": "object",
+      "properties": {
+        "reporterUid": { "type": "string" },
+        "reporterName": { "type": "string" },
+        "reporterUsername": { "type": "string" },
+        "reportedUserId": { "type": "string" },
+        "reportedName": { "type": "string" },
+        "reportedUsername": { "type": "string" },
+        "reportedAbout": { "type": "string" },
+        "chatId": { "type": "string" },
+        "reason": { "type": "string" },
+        "status": { "type": "string", "enum": ["open", "reviewed", "banned"] },
+        "chatMessagesSnapshot": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["reporterUid", "reporterName", "reportedUserId", "reportedName", "reason", "status", "chatMessagesSnapshot", "createdAt", "updatedAt"]
+    },
+    "AppVersionConfig": {
+      "title": "AppVersionConfig",
+      "description": "Real-time app version metadata controlled by verified admin to prompt previously downloaded apps to update.",
+      "type": "object",
+      "properties": {
+        "latestVersionCode": { "type": "integer" },
+        "latestVersionName": { "type": "string" },
+        "minRequiredVersionCode": { "type": "integer" },
+        "updateTitle": { "type": "string" },
+        "releaseNotes": { "type": "string" },
+        "downloadUrl": { "type": "string" },
+        "updatedBy": { "type": "string" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["latestVersionCode", "latestVersionName", "minRequiredVersionCode", "releaseNotes", "updatedBy", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserPrivateProfile" },
+      "description": "Owner-only and admin-readable private profile with phone and email."
+    },
+    "/directory/{userId}": {
+      "schema": { "$ref": "#/entities/DirectoryUser" },
+      "description": "Public non-PII contact directory with searchable usernames and ban badge."
+    },
+    "/usernames/{username}": {
+      "schema": { "$ref": "#/entities/UsernameReservation" },
+      "description": "Unique lowercase username lock documents."
+    },
+    "/phone_index/{phoneHash}": {
+      "schema": { "$ref": "#/entities/PhoneIndex" },
+      "description": "SHA-256 phone number lookup documents (no list access)."
+    },
+    "/invites/{inviteId}": {
+      "schema": { "$ref": "#/entities/ChatInvite" },
+      "description": "Chat invitations gating 1-on-1 direct conversations."
+    },
+    "/chats/{chatId}": {
+      "schema": { "$ref": "#/entities/Chat" },
+      "description": "Conversations scoped to memberUids and readable by admin for moderation."
+    },
+    "/chats/{chatId}/messages/{messageId}": {
+      "schema": { "$ref": "#/entities/Message" },
+      "description": "Text and compressed photo messages with denormalized memberUids."
+    },
+    "/statuses/{statusId}": {
+      "schema": { "$ref": "#/entities/StatusUpdate" },
+      "description": "Short-lived text status updates."
+    },
+    "/banned/{userId}": {
+      "schema": { "$ref": "#/entities/BannedUser" },
+      "description": "Admin-managed ban registry."
+    },
+    "/reports/{reportId}": {
+      "schema": { "$ref": "#/entities/UserReport" },
+      "description": "User reports reviewed by verified admin."
+    },
+    "/app_config/{configId}": {
+      "schema": { "$ref": "#/entities/AppVersionConfig" },
+      "description": "Global app version release info readable by signed-in apps and writable only by verified admin."
+    }
+  }
+}
