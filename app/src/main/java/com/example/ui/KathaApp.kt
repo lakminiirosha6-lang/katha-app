@@ -97,11 +97,19 @@ import kotlinx.coroutines.launch
 @Composable
 fun KathaApp() {
     val context = LocalContext.current
-    var currentUser by remember { mutableStateOf(Firebase.auth.currentUser) }
+    val firebaseAuth = remember {
+        try {
+            Firebase.auth
+        } catch (_: Exception) {
+            null
+        }
+    }
+    var currentUser by remember { mutableStateOf(firebaseAuth?.currentUser) }
     var guestLang by remember { mutableStateOf(AppLang.SI) }
     var isGuestMode by remember { mutableStateOf(false) }
 
-    DisposableEffect(Unit) {
+    DisposableEffect(firebaseAuth) {
+        if (firebaseAuth == null) return@DisposableEffect onDispose {}
         val listener = FirebaseAuth.AuthStateListener { auth ->
             val u = auth.currentUser
             if (u != null && AccountLimitManager.isAccountAllowed(context, u.uid)) {
@@ -112,8 +120,8 @@ fun KathaApp() {
                 currentUser = null
             }
         }
-        Firebase.auth.addAuthStateListener(listener)
-        onDispose { Firebase.auth.removeAuthStateListener(listener) }
+        firebaseAuth.addAuthStateListener(listener)
+        onDispose { firebaseAuth.removeAuthStateListener(listener) }
     }
 
     val user = currentUser
@@ -144,7 +152,7 @@ fun KathaApp() {
                         onLanguageChange = { guestLang = it },
                         onAuthSuccess = {
                             isGuestMode = false
-                            currentUser = Firebase.auth.currentUser
+                            currentUser = firebaseAuth?.currentUser
                         },
                         onGuestSignIn = { isGuestMode = true }
                     )
